@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">Pulserecc</string>
+    <string name="app_tagline">Estúdio de Gravação Rápida</string>
+
+    <string name="nav_record">Gravar</string>
+    <string name="nav_gallery">Vídeos</string>
+    <string name="nav_schedule">Agenda</string>
+    <string name="nav_settings">Ajustes</string>
+
+    <string name="channel_recording_name">Gravação em andamento</string>
+    <string name="channel_recording_desc">Notificação persistente exibida enquanto o Pulserecc grava vídeo</string>
+    <string name="channel_schedule_name">Gravações agendadas</string>
+    <string name="channel_schedule_desc">Alertas e lembretes para gravações programadas</string>
+    <string name="channel_complete_name">Gravações concluídas</string>
+    <string name="channel_complete_desc">Aviso quando um vídeo termina de ser salvo</string>
+
+    <string name="shortcut_quick_short">Gravação Rápida</string>
+    <string name="shortcut_quick_long">Iniciar gravação rápida com Pulserecc</string>
+    <string name="shortcut_rear_short">Câmera Traseira</string>
+    <string name="shortcut_rear_long">Gravar usando a câmera traseira</string>
+    <string name="shortcut_front_short">Câmera Frontal</string>
+    <string name="shortcut_front_long">Gravar usando a câmera frontal</string>
+
+    <string name="notification_default_title">Pulserecc • Gravando</string>
+    <string name="notification_default_subtitle">Toque para abrir os controles</string>
+</resources>

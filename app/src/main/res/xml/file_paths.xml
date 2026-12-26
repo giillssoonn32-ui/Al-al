@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path
+        name="movies"
+        path="Movies/" />
+    <files-path
+        name="internal_movies"
+        path="recordings/" />
+    <cache-path
+        name="vault_play"
+        path="vault_play/" />
+</paths>
