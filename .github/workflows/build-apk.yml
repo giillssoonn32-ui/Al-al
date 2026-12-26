@@ -83,8 +83,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Pulserecc (Última versão de teste)
+          name: Pulserecc v1.1 (Build #${{ github.run_number }})
           body: |
+            Versão com **2 ícones na tela inicial**:
+            - **Pulserecc (Azul):** app completo e configurações
+            - **Gravar Rápido (Vermelho):** 1 toque para iniciar/parar gravação
+
             Toque em **Pulserecc-debug.apk** abaixo para baixar e instalar diretamente no celular Android.
           files: Pulserecc-debug.apk
           make_latest: true
