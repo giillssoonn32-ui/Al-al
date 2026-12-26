@@ -49,6 +49,23 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".QuickToggleActivity"
+            android:exported="true"
+            android:label="@string/app_quick_name"
+            android:icon="@mipmap/ic_launcher_quick"
+            android:roundIcon="@mipmap/ic_launcher_quick_round"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.aistudio.pulserec.quicktoggle">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".service.RecordingService"
             android:enabled="true"

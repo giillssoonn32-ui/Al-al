@@ -1,6 +1,10 @@
 <resources>
     <string name="app_name">Pulserecc</string>
+    <string name="app_quick_name">Gravar Rápido</string>
     <string name="app_tagline">Estúdio de Gravação Rápida</string>
+    <string name="quick_toggle_started">Gravação iniciada</string>
+    <string name="quick_toggle_stopped">Gravação encerrada e salva</string>
+    <string name="quick_toggle_permission_needed">Conceda permissão de câmera para usar o atalho rápido.</string>
 
     <string name="nav_record">Gravar</string>
     <string name="nav_gallery">Vídeos</string>
