@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +47,9 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
@@ -69,6 +73,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +95,8 @@ import com.example.data.model.RecorderSettings
 import com.example.data.model.ResolutionOption
 import com.example.data.model.StorageInfo
 import com.example.data.model.ThemeModeOption
+import com.example.BuildConfig
+import com.example.data.model.UpdateChannelOption
 import com.example.data.model.VideoBitrateOption
 import com.example.data.model.VideoCodecOption
 import com.example.data.model.WhiteBalanceOption
@@ -102,17 +109,20 @@ import com.example.ui.components.SettingValueRow
 import com.example.ui.components.SettingsDivider
 import com.example.util.ScheduleAlarmHelper
 import com.example.util.ShortcutHelper
+import com.example.util.UpdateCheckResult
+import com.example.util.UpdateChecker
 import com.example.widget.FlashlightWidgetProvider
 import com.example.widget.FrontCameraWidgetProvider
 import com.example.widget.QuickRecordWidgetProvider
 import com.example.widget.RearCameraWidgetProvider
 import com.example.widget.WidgetPinHelper
+import kotlinx.coroutines.launch
 
 private enum class ActiveDialog {
     NONE, CAMERA_API, DEFAULT_CAMERA, AUTOFOCUS, NOISE_REDUCTION, WHITE_BALANCE, COLOR_EFFECT,
     ORIENTATION, RESOLUTION, FRAME_RATE, VIDEO_BITRATE, VIDEO_CODEC, AUDIO_SOURCE,
     AUDIO_BITRATE, AUDIO_SAMPLE_RATE, THEME, ACCENT_COLOR, FILE_PREFIX, FILE_PATTERN, NOTIF_CUSTOM,
-    TIME_LIMIT, MAX_FILE_SIZE, DASH_CAM_COUNT, SET_PIN, SET_VAULT_PIN
+    TIME_LIMIT, MAX_FILE_SIZE, DASH_CAM_COUNT, SET_PIN, SET_VAULT_PIN, UPDATE_CHANNEL, GITHUB_REPO
 }
 
 @Composable
@@ -129,8 +139,11 @@ fun SettingsScreen(
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var dialog by remember { mutableStateOf(ActiveDialog.NONE) }
+    var checkingUpdates by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
 
     fun matches(vararg words: String): Boolean {
         val q = query.trim().lowercase()
@@ -567,6 +580,90 @@ fun SettingsScreen(
                         }
                     }
                 }
+
+                // 8. Sobre e Atualizações
+                if (matches("atualizar", "atualização", "update", "versão", "github", "play", "sobre", "android")) {
+                    item {
+                        SettingSectionHeader("Sobre e Atualizações")
+                        SettingsGroupCard {
+                            SettingValueRow(
+                                icon = Icons.Rounded.Info,
+                                title = "Versão instalada",
+                                valueText = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                                subtitle = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                                onClick = { onMessage("Pulserecc v${BuildConfig.VERSION_NAME} • Compatível com Android ${Build.VERSION.RELEASE}") },
+                                testTag = "setting_app_version"
+                            )
+                            SettingsDivider()
+                            SettingValueRow(
+                                icon = Icons.Rounded.SystemUpdate,
+                                title = "Canal de atualização",
+                                valueText = settings.updateChannel.label,
+                                subtitle = "Escolha entre GitHub Releases ou Google Play",
+                                onClick = { dialog = ActiveDialog.UPDATE_CHANNEL },
+                                testTag = "setting_update_channel"
+                            )
+                            if (settings.updateChannel == UpdateChannelOption.GITHUB) {
+                                SettingsDivider()
+                                SettingValueRow(
+                                    icon = Icons.Rounded.Info,
+                                    title = "Repositório GitHub",
+                                    valueText = settings.githubRepoSlug.ifBlank { "Toque para configurar" },
+                                    subtitle = "Formato: usuario/repositorio",
+                                    onClick = { dialog = ActiveDialog.GITHUB_REPO },
+                                    testTag = "setting_github_repo"
+                                )
+                            }
+                            SettingsDivider()
+                            SettingValueRow(
+                                icon = Icons.Rounded.SystemUpdate,
+                                title = if (checkingUpdates) "Verificando..." else "Verificar atualizações",
+                                valueText = if (checkingUpdates) "Aguarde" else "Checar agora",
+                                subtitle = if (settings.updateChannel == UpdateChannelOption.GITHUB) {
+                                    "Consulta a última versão no GitHub Releases"
+                                } else {
+                                    "Abre a página do Pulserecc no Google Play"
+                                },
+                                accentTint = MaterialTheme.colorScheme.secondary,
+                                onClick = {
+                                    if (checkingUpdates) return@SettingValueRow
+                                    if (settings.updateChannel == UpdateChannelOption.PLAY_STORE) {
+                                        UpdateChecker.openPlayStore(context)
+                                    } else {
+                                        val slug = settings.githubRepoSlug.trim()
+                                        if (slug.isEmpty()) {
+                                            dialog = ActiveDialog.GITHUB_REPO
+                                        } else {
+                                            checkingUpdates = true
+                                            scope.launch {
+                                                val res = UpdateChecker.checkGitHubRelease(slug, BuildConfig.VERSION_NAME)
+                                                checkingUpdates = false
+                                                updateResult = res
+                                            }
+                                        }
+                                    }
+                                },
+                                testTag = "setting_check_updates"
+                            )
+                            if (settings.updateChannel == UpdateChannelOption.GITHUB &&
+                                UpdateChecker.isValidRepoSlug(settings.githubRepoSlug)
+                            ) {
+                                SettingsDivider()
+                                SettingValueRow(
+                                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    title = "Abrir Lançamentos no navegador",
+                                    valueText = "GitHub",
+                                    subtitle = "Abre a página oficial de downloads do projeto",
+                                    onClick = {
+                                        val ok = UpdateChecker.openGitHubReleases(context, settings.githubRepoSlug)
+                                        if (!ok) onMessage("Repositório GitHub inválido.")
+                                    },
+                                    testTag = "setting_open_releases"
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -664,7 +761,83 @@ fun SettingsScreen(
                 }
             )
         }
+        ActiveDialog.UPDATE_CHANNEL -> OptionPickerDialog(
+            "Canal de atualização",
+            UpdateChannelOption.entries,
+            settings.updateChannel,
+            { it.label },
+            { v -> onUpdate { it.copy(updateChannel = v) } }
+        ) { dialog = ActiveDialog.NONE }
+        ActiveDialog.GITHUB_REPO -> SimpleTextDialog(
+            title = "Repositório GitHub",
+            initialValue = settings.githubRepoSlug,
+            label = "Ex: usuario/repositorio",
+            onSave = { raw ->
+                val normalized = UpdateChecker.normalizeRepoSlug(raw)
+                if (normalized.isEmpty() || UpdateChecker.isValidRepoSlug(normalized)) {
+                    onUpdate { it.copy(githubRepoSlug = normalized) }
+                    if (normalized.isNotEmpty()) {
+                        onMessage("Repositório salvo: $normalized")
+                    }
+                } else {
+                    onMessage("Use o formato usuario/repositorio (sem espaços).")
+                }
+            },
+            onDismiss = { dialog = ActiveDialog.NONE }
+        )
         ActiveDialog.NONE -> Unit
+    }
+
+    updateResult?.let { result ->
+        when (result) {
+            is UpdateCheckResult.UpdateAvailable -> AlertDialog(
+                onDismissRequest = { updateResult = null },
+                title = { Text("Nova versão disponível!") },
+                text = {
+                    Column {
+                        Text("Encontrada: ${result.latestLabel}")
+                        Text("Instalada: v${BuildConfig.VERSION_NAME}")
+                        if (result.notes.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(result.notes, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        UpdateChecker.openUrl(context, result.releaseUrl)
+                        updateResult = null
+                    }) { Text("Abrir download") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { updateResult = null }) { Text("Depois") }
+                }
+            )
+            is UpdateCheckResult.UpToDate -> AlertDialog(
+                onDismissRequest = { updateResult = null },
+                title = { Text("Tudo atualizado") },
+                text = {
+                    Text("Você está na versão mais recente (${result.currentLabel}). Última publicação: ${result.latestLabel}.")
+                },
+                confirmButton = {
+                    Button(onClick = { updateResult = null }) { Text("OK") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        UpdateChecker.openUrl(context, result.releaseUrl)
+                        updateResult = null
+                    }) { Text("Ver lançamentos") }
+                }
+            )
+            is UpdateCheckResult.Error -> AlertDialog(
+                onDismissRequest = { updateResult = null },
+                title = { Text("Não foi possível verificar") },
+                text = { Text(result.message) },
+                confirmButton = {
+                    Button(onClick = { updateResult = null }) { Text("OK") }
+                }
+            )
+        }
     }
 }
 

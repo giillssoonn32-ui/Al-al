@@ -83,11 +83,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Pulserecc v1.3 (Build #${{ github.run_number }})
+          name: Pulserecc v1.4 (Build #${{ github.run_number }})
           body: |
-            Versão final com **2 ícones independentes na tela inicial**:
-            - **Pulserecc (Amarelo claro):** app completo e configurações
-            - **Gravar Rápido (Laranja claro):** 1 toque liga/desliga a gravação direto
+            - Nova seção **Ajustes → Sobre e Atualizações** (verifica novas versões no GitHub Releases ou abre o Google Play)
+            - **2 ícones independentes:** **Pulserecc (Amarelo claro)** e **Gravar Rápido (Laranja claro)**
 
             Toque em **Pulserecc-debug.apk** abaixo para baixar e instalar diretamente no celular Android.
           files: Pulserecc-debug.apk

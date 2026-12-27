@@ -24,6 +24,7 @@ import com.example.data.model.OrientationOption
 import com.example.data.model.RecorderSettings
 import com.example.data.model.ResolutionOption
 import com.example.data.model.ThemeModeOption
+import com.example.data.model.UpdateChannelOption
 import com.example.data.model.VideoBitrateOption
 import com.example.data.model.VideoCodecOption
 import com.example.data.model.WhiteBalanceOption
@@ -124,6 +125,8 @@ class SettingsRepository(private val context: Context) {
 
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT_COLOR = stringPreferencesKey("accent_color")
+        val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
+        val GITHUB_REPO_SLUG = stringPreferencesKey("github_repo_slug")
     }
 
     val settingsFlow: Flow<RecorderSettings> = context.settingsDataStore.data.map { p ->
@@ -192,7 +195,9 @@ class SettingsRepository(private val context: Context) {
             blockScreenshotsInVault = p[Keys.BLOCK_SCREENSHOTS] ?: true,
 
             themeMode = enumOrDefault(p[Keys.THEME_MODE], ThemeModeOption.SYSTEM),
-            accentColor = enumOrDefault(p[Keys.ACCENT_COLOR], AccentColorOption.CRIMSON)
+            accentColor = enumOrDefault(p[Keys.ACCENT_COLOR], AccentColorOption.CRIMSON),
+            updateChannel = enumOrDefault(p[Keys.UPDATE_CHANNEL], UpdateChannelOption.GITHUB),
+            githubRepoSlug = p[Keys.GITHUB_REPO_SLUG] ?: ""
         )
     }
 
@@ -260,7 +265,9 @@ class SettingsRepository(private val context: Context) {
                 autoHideNewRecordings = p[Keys.AUTO_HIDE_NEW] ?: false,
                 blockScreenshotsInVault = p[Keys.BLOCK_SCREENSHOTS] ?: true,
                 themeMode = enumOrDefault(p[Keys.THEME_MODE], ThemeModeOption.SYSTEM),
-                accentColor = enumOrDefault(p[Keys.ACCENT_COLOR], AccentColorOption.CRIMSON)
+                accentColor = enumOrDefault(p[Keys.ACCENT_COLOR], AccentColorOption.CRIMSON),
+                updateChannel = enumOrDefault(p[Keys.UPDATE_CHANNEL], UpdateChannelOption.GITHUB),
+                githubRepoSlug = p[Keys.GITHUB_REPO_SLUG] ?: ""
             )
             val updated = transform(current)
             p[Keys.CAMERA_API] = updated.cameraApi.name
@@ -328,6 +335,8 @@ class SettingsRepository(private val context: Context) {
 
             p[Keys.THEME_MODE] = updated.themeMode.name
             p[Keys.ACCENT_COLOR] = updated.accentColor.name
+            p[Keys.UPDATE_CHANNEL] = updated.updateChannel.name
+            p[Keys.GITHUB_REPO_SLUG] = updated.githubRepoSlug
         }
     }
 

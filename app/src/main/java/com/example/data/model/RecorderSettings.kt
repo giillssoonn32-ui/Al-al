@@ -105,6 +105,11 @@ enum class AccentColorOption(val label: String) {
     AZURE("Azul Sinal")
 }
 
+enum class UpdateChannelOption(val label: String) {
+    GITHUB("GitHub Releases"),
+    PLAY_STORE("Google Play")
+}
+
 data class RecorderSettings(
     // Visualização e Câmera
     val cameraApi: CameraApiOption = CameraApiOption.CAMERA2,
@@ -176,7 +181,11 @@ data class RecorderSettings(
 
     // Aparência
     val themeMode: ThemeModeOption = ThemeModeOption.SYSTEM,
-    val accentColor: AccentColorOption = AccentColorOption.CRIMSON
+    val accentColor: AccentColorOption = AccentColorOption.CRIMSON,
+
+    // Atualizações
+    val updateChannel: UpdateChannelOption = UpdateChannelOption.GITHUB,
+    val githubRepoSlug: String = ""
 )
 
 enum class RecordingPhase {
