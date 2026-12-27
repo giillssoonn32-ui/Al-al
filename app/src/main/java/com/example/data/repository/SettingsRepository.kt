@@ -74,6 +74,10 @@ class SettingsRepository(private val context: Context) {
         val COLOR_EFFECT = stringPreferencesKey("color_effect")
         val NIGHT_VISION = booleanPreferencesKey("night_vision")
         val EXPOSURE_EV = floatPreferencesKey("exposure_ev")
+        val AUTO_SCENE = booleanPreferencesKey("auto_scene_adjustment")
+        val AUTO_LOW_LIGHT_FPS = booleanPreferencesKey("auto_low_light_fps")
+        val AUTO_ANTIBANDING = booleanPreferencesKey("auto_antibanding")
+        val AUTO_TORCH_DARK = booleanPreferencesKey("auto_torch_in_dark")
         val ANTI_FREEZE = booleanPreferencesKey("anti_freeze")
 
         val FILE_PATTERN = stringPreferencesKey("file_pattern")
@@ -145,6 +149,10 @@ class SettingsRepository(private val context: Context) {
             colorEffect = enumOrDefault(p[Keys.COLOR_EFFECT], ColorEffectOption.NONE),
             nightVision = p[Keys.NIGHT_VISION] ?: false,
             exposureEv = p[Keys.EXPOSURE_EV] ?: 0.0f,
+            autoSceneAdjustment = p[Keys.AUTO_SCENE] ?: true,
+            autoLowLightFps = p[Keys.AUTO_LOW_LIGHT_FPS] ?: true,
+            autoAntiBanding = p[Keys.AUTO_ANTIBANDING] ?: true,
+            autoTorchInDark = p[Keys.AUTO_TORCH_DARK] ?: false,
             antiFreezeBlackScreen = p[Keys.ANTI_FREEZE] ?: false,
 
             fileNamePattern = p[Keys.FILE_PATTERN] ?: "yyyy_MM_dd_HH_mm_ss",
@@ -220,6 +228,10 @@ class SettingsRepository(private val context: Context) {
                 colorEffect = enumOrDefault(p[Keys.COLOR_EFFECT], ColorEffectOption.NONE),
                 nightVision = p[Keys.NIGHT_VISION] ?: false,
                 exposureEv = p[Keys.EXPOSURE_EV] ?: 0.0f,
+                autoSceneAdjustment = p[Keys.AUTO_SCENE] ?: true,
+                autoLowLightFps = p[Keys.AUTO_LOW_LIGHT_FPS] ?: true,
+                autoAntiBanding = p[Keys.AUTO_ANTIBANDING] ?: true,
+                autoTorchInDark = p[Keys.AUTO_TORCH_DARK] ?: false,
                 antiFreezeBlackScreen = p[Keys.ANTI_FREEZE] ?: false,
                 fileNamePattern = p[Keys.FILE_PATTERN] ?: "yyyy_MM_dd_HH_mm_ss",
                 filePrefix = p[Keys.FILE_PREFIX] ?: "PR",
@@ -284,6 +296,10 @@ class SettingsRepository(private val context: Context) {
             p[Keys.COLOR_EFFECT] = updated.colorEffect.name
             p[Keys.NIGHT_VISION] = updated.nightVision
             p[Keys.EXPOSURE_EV] = updated.exposureEv
+            p[Keys.AUTO_SCENE] = updated.autoSceneAdjustment
+            p[Keys.AUTO_LOW_LIGHT_FPS] = updated.autoLowLightFps
+            p[Keys.AUTO_ANTIBANDING] = updated.autoAntiBanding
+            p[Keys.AUTO_TORCH_DARK] = updated.autoTorchInDark
             p[Keys.ANTI_FREEZE] = updated.antiFreezeBlackScreen
 
             p[Keys.FILE_PATTERN] = updated.fileNamePattern

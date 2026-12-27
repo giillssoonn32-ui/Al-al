@@ -126,6 +126,10 @@ data class RecorderSettings(
     val colorEffect: ColorEffectOption = ColorEffectOption.NONE,
     val nightVision: Boolean = false,
     val exposureEv: Float = 0.0f,
+    val autoSceneAdjustment: Boolean = true,
+    val autoLowLightFps: Boolean = true,
+    val autoAntiBanding: Boolean = true,
+    val autoTorchInDark: Boolean = false,
     val antiFreezeBlackScreen: Boolean = false,
 
     // Vídeo e Áudio
@@ -195,6 +199,13 @@ enum class RecordingPhase {
     STOPPING
 }
 
+enum class LightEnvironment(val label: String) {
+    BRIGHT("Muito claro"),
+    BALANCED("Equilibrado"),
+    LOW_LIGHT("Pouca luz"),
+    DARK("Escuro")
+}
+
 data class RecordingSessionState(
     val phase: RecordingPhase = RecordingPhase.IDLE,
     val elapsedMillis: Long = 0L,
@@ -206,6 +217,9 @@ data class RecordingSessionState(
     val segmentNumber: Int = 1,
     val isDashCamSession: Boolean = false,
     val scheduledDurationSeconds: Int? = null,
+    val detectedLightEnv: LightEnvironment = LightEnvironment.BALANCED,
+    val autoExposureAppliedEv: Float = 0f,
+    val ambientLux: Float? = null,
     val errorMessage: String? = null
 )
 

@@ -99,6 +99,7 @@ class RecordingService : LifecycleService() {
     private var hasRecordingStarted: Boolean = false
     private var audioFallbackAttempted: Boolean = false
     private var currentRecordedBytes: Long = 0L
+    private val autoSceneController by lazy { AutoSceneController(this) }
 
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -158,7 +159,13 @@ class RecordingService : LifecycleService() {
             }
             ACTION_SET_EXPOSURE -> {
                 val ev = intent.getFloatExtra(EXTRA_EXPOSURE, 0f)
-                applyExposure(ev)
+                currentSettings = currentSettings.copy(exposureEv = ev)
+                if (currentSettings.autoSceneAdjustment) {
+                    evaluateAutoScene()
+                } else {
+                    val effectiveEv = if (currentSettings.nightVision) (ev + 1.0f).coerceAtMost(2.0f) else ev
+                    applyExposure(effectiveEv)
+                }
             }
             ACTION_SWITCH_CAMERA -> {
                 val next = if (activeCameraLens == CameraLensOption.REAR) {
@@ -356,27 +363,41 @@ class RecordingService : LifecycleService() {
                     OrientationOption.AUTO -> Unit
                 }
 
-                // Apply target frame rate only if the camera sensor explicitly supports it
+                // Apply target frame rate (or flexible variable FPS range for auto low-light when set to Default)
                 val supportedFpsRanges = camera2Info?.getCameraCharacteristic(
                     CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES
                 )
-                val requestedFpsRange = if (currentSettings.frameRate != FrameRateOption.DEFAULT) {
-                    val fps = currentSettings.frameRate.fps
-                    Range(fps, fps).takeIf { range -> supportedFpsRanges?.contains(range) == true }
-                } else {
-                    null
+                val requestedFpsRange = when {
+                    currentSettings.frameRate != FrameRateOption.DEFAULT -> {
+                        val fps = currentSettings.frameRate.fps
+                        Range(fps, fps).takeIf { range -> supportedFpsRanges?.contains(range) == true }
+                    }
+                    currentSettings.autoSceneAdjustment && currentSettings.autoLowLightFps -> {
+                        AutoSceneController.pickAdaptiveLowLightFpsRange(supportedFpsRanges)
+                    }
+                    else -> null
                 }
                 if (requestedFpsRange != null) {
                     videoBuilder.setTargetFrameRate(requestedFpsRange)
                 }
 
-                // Apply only supported Camera2Interop driver controls
+                // Start real-time ambient light & Camera2 metering controller
+                val defaultAperture = camera2Info?.getCameraCharacteristic(
+                    CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES
+                )?.firstOrNull()
+                autoSceneController.start(defaultAperture)
+
+                // Apply only supported Camera2Interop driver controls + metering callback
+                val videoInterop = Camera2Interop.Extender(videoBuilder)
                 applyCamera2Interop(
-                    extender = Camera2Interop.Extender(videoBuilder),
+                    extender = videoInterop,
                     settings = currentSettings,
                     camera2Info = camera2Info,
                     verifiedFpsRange = requestedFpsRange
                 )
+                if (currentSettings.autoSceneAdjustment) {
+                    videoInterop.setSessionCaptureCallback(autoSceneController.captureCallback)
+                }
                 val videoCap = videoBuilder.build()
                 videoCapture = videoCap
 
@@ -416,12 +437,16 @@ class RecordingService : LifecycleService() {
                 }
                 boundCamera.cameraControl.setZoomRatio(currentSettings.zoomRatio.coerceIn(minZoom, maxZoom))
 
-                val effectiveEv = if (currentSettings.nightVision) {
-                    (currentSettings.exposureEv + 1.0f).coerceAtMost(2.0f)
+                if (currentSettings.autoSceneAdjustment) {
+                    evaluateAutoScene()
                 } else {
-                    currentSettings.exposureEv
+                    val effectiveEv = if (currentSettings.nightVision) {
+                        (currentSettings.exposureEv + 1.0f).coerceAtMost(2.0f)
+                    } else {
+                        currentSettings.exposureEv
+                    }
+                    applyExposure(effectiveEv)
                 }
-                applyExposure(effectiveEv)
 
                 if (currentSettings.flashEnabled && activeCameraLens == CameraLensOption.REAR && boundCamera.cameraInfo.hasFlashUnit()) {
                     boundCamera.cameraControl.enableTorch(true)
@@ -470,6 +495,7 @@ class RecordingService : LifecycleService() {
 
     private fun failAndStop(message: String) {
         stopTimer()
+        autoSceneController.stop()
         releaseWakeLock()
         restoreDnd()
         _sessionState.update {
@@ -499,13 +525,54 @@ class RecordingService : LifecycleService() {
             extender.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, afMode)
         }
 
-        // Noise reduction mode (only if advertised)
+        // Auto-3A baseline (exposure, antibanding 50/60Hz, edge & noise clarity)
+        if (settings.autoSceneAdjustment) {
+            extender.setCaptureRequestOption(
+                CaptureRequest.CONTROL_MODE,
+                CaptureRequest.CONTROL_MODE_AUTO
+            )
+            val aeModes = camera2Info?.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES)
+            if (aeModes?.contains(CaptureRequest.CONTROL_AE_MODE_ON) == true) {
+                extender.setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AE_MODE,
+                    CaptureRequest.CONTROL_AE_MODE_ON
+                )
+            }
+            if (settings.autoAntiBanding) {
+                val abModes = camera2Info?.getCameraCharacteristic(
+                    CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES
+                )
+                if (abModes?.contains(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO) == true) {
+                    extender.setCaptureRequestOption(
+                        CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,
+                        CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO
+                    )
+                }
+            }
+            val edgeModes = camera2Info?.getCameraCharacteristic(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)
+            val edgeTarget = when {
+                edgeModes?.contains(CaptureRequest.EDGE_MODE_HIGH_QUALITY) == true -> CaptureRequest.EDGE_MODE_HIGH_QUALITY
+                edgeModes?.contains(CaptureRequest.EDGE_MODE_FAST) == true -> CaptureRequest.EDGE_MODE_FAST
+                else -> null
+            }
+            if (edgeTarget != null) {
+                extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, edgeTarget)
+            }
+        }
+
+        // Noise reduction mode (only if advertised; auto-enhances clarity when Default + Auto Scene ON)
         val nrModes = camera2Info?.getCameraCharacteristic(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)
         val nrMode = when (settings.noiseReduction) {
             NoiseReductionOption.HIGH_QUALITY -> CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
             NoiseReductionOption.FAST -> CaptureRequest.NOISE_REDUCTION_MODE_FAST
             NoiseReductionOption.OFF -> CaptureRequest.NOISE_REDUCTION_MODE_OFF
-            NoiseReductionOption.DEFAULT -> null
+            NoiseReductionOption.DEFAULT -> if (settings.autoSceneAdjustment) {
+                when {
+                    nrModes?.contains(CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY) == true -> CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
+                    nrModes?.contains(CaptureRequest.NOISE_REDUCTION_MODE_FAST) == true -> CaptureRequest.NOISE_REDUCTION_MODE_FAST
+                    else -> null
+                }
+            } else null
         }
         if (nrMode != null && nrModes?.contains(nrMode) == true) {
             extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, nrMode)
@@ -522,14 +589,18 @@ class RecordingService : LifecycleService() {
             extender.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, stabTarget)
         }
 
-        // White balance (only if advertised)
+        // White balance (forced to AUTO when Auto Scene is active so mixed lighting stays accurate)
         val awbModes = camera2Info?.getCameraCharacteristic(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)
-        val awbMode = when (settings.whiteBalance) {
-            WhiteBalanceOption.AUTO -> CaptureRequest.CONTROL_AWB_MODE_AUTO
-            WhiteBalanceOption.INCANDESCENT -> CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT
-            WhiteBalanceOption.FLUORESCENT -> CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT
-            WhiteBalanceOption.DAYLIGHT -> CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT
-            WhiteBalanceOption.CLOUDY -> CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT
+        val awbMode = if (settings.autoSceneAdjustment) {
+            CaptureRequest.CONTROL_AWB_MODE_AUTO
+        } else {
+            when (settings.whiteBalance) {
+                WhiteBalanceOption.AUTO -> CaptureRequest.CONTROL_AWB_MODE_AUTO
+                WhiteBalanceOption.INCANDESCENT -> CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT
+                WhiteBalanceOption.FLUORESCENT -> CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT
+                WhiteBalanceOption.DAYLIGHT -> CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT
+                WhiteBalanceOption.CLOUDY -> CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT
+            }
         }
         if (awbModes?.contains(awbMode) == true) {
             extender.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, awbMode)
@@ -547,8 +618,8 @@ class RecordingService : LifecycleService() {
             extender.setCaptureRequestOption(CaptureRequest.CONTROL_EFFECT_MODE, effectMode)
         }
 
-        // Night vision / scene mode (only if advertised)
-        if (settings.nightVision) {
+        // Legacy scene night mode only when Auto Scene is disabled (avoids locking out AE/AWB compensation)
+        if (settings.nightVision && !settings.autoSceneAdjustment) {
             val sceneModes = camera2Info?.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)
             if (sceneModes?.contains(CaptureRequest.CONTROL_SCENE_MODE_NIGHT) == true) {
                 extender.setCaptureRequestOption(
@@ -688,6 +759,7 @@ class RecordingService : LifecycleService() {
                             }
 
                             runCatching { camera?.cameraControl?.enableTorch(false) }
+                            autoSceneController.stop()
                             runCatching { cameraProvider?.unbindAll() }
                             activeRecording = null
                             hasRecordingStarted = false
@@ -728,6 +800,7 @@ class RecordingService : LifecycleService() {
             activeRecording = null
         } else {
             stopTimer()
+            autoSceneController.stop()
             releaseWakeLock()
             restoreDnd()
             _sessionState.value = RecordingSessionState(phase = RecordingPhase.IDLE, activeCamera = activeCameraLens)
@@ -739,6 +812,7 @@ class RecordingService : LifecycleService() {
         val cam = camera ?: return
         if (!cam.cameraInfo.hasFlashUnit()) return
         val next = !_sessionState.value.isTorchOn
+        autoSceneController.notifyManualTorchOverride()
         cam.cameraControl.enableTorch(next)
         _sessionState.update { it.copy(isTorchOn = next) }
         updateNotification()
@@ -765,8 +839,34 @@ class RecordingService : LifecycleService() {
                 accumulatedMillis += (now - lastTickMs)
                 lastTickMs = now
                 _sessionState.update { it.copy(elapsedMillis = accumulatedMillis) }
+                if (currentSettings.autoSceneAdjustment) {
+                    evaluateAutoScene()
+                }
                 updateNotification()
             }
+        }
+    }
+
+    private fun evaluateAutoScene() {
+        val snap = autoSceneController.evaluateAndApply(
+            camera = camera,
+            autoSceneEnabled = currentSettings.autoSceneAdjustment,
+            userExposureBiasEv = currentSettings.exposureEv,
+            nightVisionEnabled = currentSettings.nightVision,
+            autoTorchInDarkEnabled = currentSettings.autoTorchInDark,
+            canUseTorch = activeCameraLens == CameraLensOption.REAR,
+            isTorchCurrentlyOn = _sessionState.value.isTorchOn,
+            onAutoTorchChanged = { torchOn ->
+                _sessionState.update { it.copy(isTorchOn = torchOn) }
+                updateNotification()
+            }
+        )
+        _sessionState.update {
+            it.copy(
+                detectedLightEnv = snap.environment,
+                autoExposureAppliedEv = snap.appliedEv,
+                ambientLux = snap.ambientLux
+            )
         }
     }
 
@@ -854,8 +954,15 @@ class RecordingService : LifecycleService() {
             .setAutoCancel(true)
             .setContentIntent(pi)
             .build()
-        runCatching {
-            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID_COMPLETE, notif)
+        val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        if (canNotify) {
+            runCatching {
+                NotificationManagerCompat.from(this).notify(NOTIFICATION_ID_COMPLETE, notif)
+            }
         }
     }
 
@@ -963,6 +1070,7 @@ class RecordingService : LifecycleService() {
 
     override fun onDestroy() {
         stopTimer()
+        autoSceneController.stop()
         surfaceObserverJob?.cancel()
         unregisterScreenStateReceiver()
         releaseWakeLock()

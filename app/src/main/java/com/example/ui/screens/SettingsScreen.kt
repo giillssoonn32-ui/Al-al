@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.Build
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.rounded.Camera
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Deblur
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Exposure
@@ -115,6 +117,7 @@ import com.example.widget.FlashlightWidgetProvider
 import com.example.widget.FrontCameraWidgetProvider
 import com.example.widget.QuickRecordWidgetProvider
 import com.example.widget.RearCameraWidgetProvider
+import androidx.compose.ui.platform.LocalLocale
 import com.example.widget.WidgetPinHelper
 import kotlinx.coroutines.launch
 
@@ -139,6 +142,7 @@ fun SettingsScreen(
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val locale = LocalLocale.current.platformLocale
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var dialog by remember { mutableStateOf(ActiveDialog.NONE) }
@@ -192,10 +196,54 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 // 1. Visualização e Câmera
-                if (matches("camera", "câmera", "preview", "prévia", "flash", "zoom", "exposição", "foco", "estabilização", "visão noturna", "cronômetro", "tela preta")) {
+                if (matches("camera", "câmera", "preview", "prévia", "flash", "zoom", "exposição", "foco", "estabilização", "visão noturna", "cronômetro", "tela preta", "luz", "brilho", "automático", "automatico", "ambiente", "escuro", "cintilação", "fps")) {
                     item {
                         SettingSectionHeader("Visualização e Câmera")
                         SettingsGroupCard {
+                            if (matches("luz", "brilho", "automático", "automatico", "ambiente", "exposição", "escuro")) {
+                                SettingSwitchRow(
+                                    Icons.Rounded.AutoAwesome,
+                                    "Ajuste automático de luz",
+                                    "Detecta ambientes claros, normais ou escuros e ajusta brilho, branco e nitidez em tempo real",
+                                    settings.autoSceneAdjustment,
+                                    { v -> onUpdate { it.copy(autoSceneAdjustment = v) } },
+                                    testTag = "setting_auto_scene_switch"
+                                )
+                                SettingsDivider()
+                            }
+                            if (settings.autoSceneAdjustment && matches("fps", "pouca luz", "escuro", "luz", "automático", "quadros")) {
+                                SettingSwitchRow(
+                                    Icons.Rounded.Speed,
+                                    "FPS adaptativo no escuro",
+                                    "Permite reduzir quadros em locais escuros (quando FPS está em Padrão) para capturar mais luz",
+                                    settings.autoLowLightFps,
+                                    { v -> onUpdate { it.copy(autoLowLightFps = v) } },
+                                    testTag = "setting_auto_lowlight_fps_switch"
+                                )
+                                SettingsDivider()
+                            }
+                            if (settings.autoSceneAdjustment && matches("cintilação", "cintilacao", "led", "lâmpada", "luz", "50", "60")) {
+                                SettingSwitchRow(
+                                    Icons.Rounded.Deblur,
+                                    "Anticintilação (50/60 Hz)",
+                                    "Elimina faixas e piscadas sob luz fluorescente ou LED",
+                                    settings.autoAntiBanding,
+                                    { v -> onUpdate { it.copy(autoAntiBanding = v) } },
+                                    testTag = "setting_auto_antibanding_switch"
+                                )
+                                SettingsDivider()
+                            }
+                            if (settings.autoSceneAdjustment && matches("flash", "lanterna", "escuro", "noite", "luz")) {
+                                SettingSwitchRow(
+                                    Icons.Rounded.FlashOn,
+                                    "Flash automático no escuro",
+                                    "Opcional: liga o LED traseiro apenas quando o ambiente ficar muito escuro",
+                                    settings.autoTorchInDark,
+                                    { v -> onUpdate { it.copy(autoTorchInDark = v) } },
+                                    testTag = "setting_auto_torch_dark_switch"
+                                )
+                                SettingsDivider()
+                            }
                             if (matches("api", "camera2")) {
                                 SettingValueRow(Icons.Rounded.Camera, "API de câmera", settings.cameraApi.label, "Use Camera2/CameraX para mais controles", onClick = { dialog = ActiveDialog.CAMERA_API })
                                 SettingsDivider()
@@ -236,7 +284,7 @@ fun SettingsScreen(
                                 SettingSliderRow(
                                     icon = Icons.Rounded.ZoomIn,
                                     title = "Zoom padrão",
-                                    valueLabel = String.format("%.1fx", settings.zoomRatio),
+                                    valueLabel = String.format(locale, "%.1fx", settings.zoomRatio),
                                     value = settings.zoomRatio,
                                     valueRange = 1.0f..4.0f,
                                     onValueChange = { v -> onUpdate { it.copy(zoomRatio = v) } }
@@ -259,7 +307,7 @@ fun SettingsScreen(
                                 SettingSliderRow(
                                     icon = Icons.Rounded.Exposure,
                                     title = "Exposição (EV)",
-                                    valueLabel = String.format("%+.1f", settings.exposureEv),
+                                    valueLabel = String.format(locale, "%+.1f", settings.exposureEv),
                                     value = settings.exposureEv,
                                     valueRange = -2.0f..2.0f,
                                     onValueChange = { v -> onUpdate { it.copy(exposureEv = v) } }

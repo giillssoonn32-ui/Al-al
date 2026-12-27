@@ -32,15 +32,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Exposure
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -79,12 +83,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.example.data.local.ScheduleEntity
 import com.example.data.model.CameraLensOption
+import com.example.data.model.LightEnvironment
 import com.example.data.model.RecorderSettings
 import com.example.data.model.RecordingPhase
 import com.example.data.model.RecordingSessionState
 import com.example.data.model.StorageInfo
 import com.example.service.RecordingService
 import com.example.ui.components.PulseRecordButton
+import androidx.compose.ui.platform.LocalLocale
 import com.example.util.Formatters
 import com.example.util.ScheduleAlarmHelper
 
@@ -109,6 +115,7 @@ fun RecorderScreen(
     onNavigateSchedule: () -> Unit
 ) {
     val context = LocalContext.current
+    val locale = LocalLocale.current.platformLocale
     val isRecording = session.phase == RecordingPhase.RECORDING
     val isPaused = session.phase == RecordingPhase.PAUSED
     val isBusy = isRecording || isPaused
@@ -237,6 +244,14 @@ fun RecorderScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (settings.autoSceneAdjustment) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            AutoLightPill(
+                                environment = if (isBusy) session.detectedLightEnv else null,
+                                appliedEv = if (isBusy) session.autoExposureAppliedEv else 0f,
+                                onOverlay = false
+                            )
+                        }
                     }
                 }
 
@@ -264,6 +279,16 @@ fun RecorderScreen(
                                 )
                             }
                         }
+                    }
+                    if (settings.autoSceneAdjustment) {
+                        AutoLightPill(
+                            environment = session.detectedLightEnv,
+                            appliedEv = session.autoExposureAppliedEv,
+                            onOverlay = true,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(14.dp)
+                        )
                     }
                 }
             }
@@ -336,7 +361,7 @@ fun RecorderScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Zoom", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             Text(
-                                String.format("%.1fx", settings.zoomRatio),
+                                String.format(locale, "%.1fx", settings.zoomRatio),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -349,9 +374,13 @@ fun RecorderScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Exposure, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Exposição (EV)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             Text(
-                                String.format("%+.1f", settings.exposureEv),
+                                if (settings.autoSceneAdjustment) "Ajuste fino de brilho (Auto)" else "Exposição (EV)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                String.format(locale, "%+.1f EV", settings.exposureEv),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.secondary
                             )
@@ -361,6 +390,13 @@ fun RecorderScreen(
                             onValueChange = onExposureChange,
                             valueRange = -2.0f..2.0f
                         )
+                        if (settings.autoSceneAdjustment) {
+                            Text(
+                                text = "Brilho, balanço de brancos, ruído e anticintilação estão sendo ajustados automaticamente.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -619,6 +655,57 @@ private fun StatusBadge(phase: RecordingPhase, segment: Int, isDashCam: Boolean)
                 style = MaterialTheme.typography.labelMedium,
                 color = color,
                 fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun AutoLightPill(
+    environment: LightEnvironment?,
+    appliedEv: Float,
+    onOverlay: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val icon = when (environment) {
+        LightEnvironment.BRIGHT -> Icons.Rounded.WbSunny
+        LightEnvironment.LOW_LIGHT -> Icons.Rounded.BrightnessMedium
+        LightEnvironment.DARK -> Icons.Rounded.NightsStay
+        LightEnvironment.BALANCED, null -> Icons.Rounded.AutoAwesome
+    }
+    val locale = LocalLocale.current.platformLocale
+    val text = if (environment == null) {
+        "Luz Auto ativa"
+    } else {
+        val evPart = if (kotlin.math.abs(appliedEv) >= 0.05f) {
+            String.format(locale, " • %+.1f EV", appliedEv)
+        } else {
+            ""
+        }
+        "Auto: ${environment.label}$evPart"
+    }
+    val bg = if (onOverlay) Color.Black.copy(alpha = 0.62f) else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg = if (onOverlay) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        shape = RoundedCornerShape(50.dp),
+        color = bg,
+        modifier = modifier.testTag("auto_light_pill")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = fg
             )
         }
     }
