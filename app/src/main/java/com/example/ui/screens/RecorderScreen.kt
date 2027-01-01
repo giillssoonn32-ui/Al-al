@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.DarkMode
@@ -226,7 +227,7 @@ fun RecorderScreen(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.Videocam,
+                                imageVector = Icons.Rounded.Bolt,
                                 contentDescription = null,
                                 tint = if (isRecording) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,

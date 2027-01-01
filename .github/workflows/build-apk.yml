@@ -83,11 +83,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Pulserecc v1.5 (Build #${{ github.run_number }})
+          name: Pulserecc v1.6 (Build #${{ github.run_number }})
           body: |
-            - **Ajuste automático de luz em tempo real:** detecta ambientes claros, equilibrados, com pouca luz ou escuros (via sensor da câmera + sensor de luminosidade) e ajusta exposição, balanço de brancos, redução de ruído e nitidez suavemente
-            - **FPS adaptativo no escuro** e **anticintilação automática (50/60 Hz)** ativados por padrão, além da opção de **flash automático no escuro**
-            - **Sobre e Atualizações** em Ajustes + **2 ícones independentes:** Pulserecc (Amarelo claro) e Gravar Rápido (Laranja claro)
+            - **Novos ícones minimalistas (sem câmera):** **Pulserecc** (amarelo claro com raio/pulso) e **Gravar Rápido** (laranja claro com anel e pulso), além do visual interno mais discreto
+            - **Ajuste automático de luz em tempo real** (exposição, balanço de brancos, ruído, nitidez, FPS adaptativo no escuro e anticintilação 50/60 Hz)
+            - **Sobre e Atualizações** em Ajustes + **2 ícones independentes**
 
             Toque em **Pulserecc-debug.apk** abaixo para baixar e instalar por cima do app atual sem perder seus vídeos.
           files: Pulserecc-debug.apk

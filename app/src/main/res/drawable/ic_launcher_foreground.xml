@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/pulserecc_yellow_cam_1798333482234"
+        android:drawable="@drawable/pulserecc_yellow_bolt_1798816743633"
         android:gravity="center" />
 </layer-list>
